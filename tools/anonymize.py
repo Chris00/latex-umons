@@ -203,16 +203,31 @@ def erase_fields(img, corners):
     img[(mask > 0) & ~red_ink(img)] = 255
 
 
+DETECT_DPI = 200    # resolution at which the identification box is searched
+
+
+def render(page, dpi):
+    """The page as an RGB image (numpy array) at the given resolution."""
+    pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB)
+    return np.frombuffer(pix.samples, np.uint8).reshape(pix.h, pix.w, 3).copy()
+
+
 def anonymize(src, dst, dpi=200, quality=80, debug_dir=None):
     doc = pymupdf.open(src)
     out = pymupdf.open()
     failures = []
     for i, page in enumerate(doc):
-        pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB)
-        img = np.frombuffer(pix.samples, np.uint8).reshape(pix.h, pix.w, 3).copy()
-        gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
-
-        corners = find_box(gray, dpi)
+        img = render(page, dpi)
+        # The box is always searched for at the same resolution, whatever
+        # the output one: the detection needs the frame lines to be a few
+        # pixels thick and its tolerances are tuned for that resolution.
+        if dpi == DETECT_DPI:
+            gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+        else:
+            gray = cv2.cvtColor(render(page, DETECT_DPI), cv2.COLOR_RGB2GRAY)
+        corners = find_box(gray, DETECT_DPI)
+        if corners is not None:
+            corners *= dpi / DETECT_DPI          # to output image pixels
         if corners is None:
             failures.append(i + 1)
         else:
@@ -241,7 +256,8 @@ def main():
     ap.add_argument("-o", "--outdir", type=Path, default=Path("anonymized"),
                     help="output directory (default: ./anonymized)")
     ap.add_argument("--dpi", type=int, default=200,
-                    help="resolution of the output pages (default: 200)")
+                    help="resolution of the output pages (default: 200); "
+                         "the box is always detected at %d dpi" % DETECT_DPI)
     ap.add_argument("--quality", type=int, default=80,
                     help="JPEG quality of the output pages (default: 80)")
     ap.add_argument("--debug", action="store_true",
