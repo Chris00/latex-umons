@@ -58,12 +58,35 @@ def find_box(gray, dpi):
     exp_w, exp_h = BOX_W * px_per_pt, BOX_H * px_per_pt
 
     _, bw = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-    # Close small gaps in the thin frame lines caused by scanning.
+    # Thicken the thin frame lines so that a slight skew does not break them
+    # into pieces shorter than the kernels below.
     bw = cv2.dilate(bw, np.ones((3, 3), np.uint8))
-    contours, _ = cv2.findContours(bw, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+
+    # Keep only the long straight lines (drops the handwriting, which may
+    # touch the frame) ...
+    def lines(kw, kh, max_w, max_h):
+        k = cv2.getStructuringElement(cv2.MORPH_RECT, (kw, kh))
+        m = cv2.morphologyEx(bw, cv2.MORPH_OPEN, k)
+        # ... except those much longer than the box, such as the rule under
+        # the exam title that runs into the frame.
+        n, lab, stats, _ = cv2.connectedComponentsWithStats(m)
+        too_long = (stats[:, cv2.CC_STAT_WIDTH] > max_w) \
+            | (stats[:, cv2.CC_STAT_HEIGHT] > max_h)
+        too_long[0] = False
+        m[too_long[lab]] = 0
+        return m
+
+    hl = lines(max(int(exp_w / 6), 3), 1, 1.3 * exp_w, math.inf)
+    vl = lines(1, max(int(exp_h / 5), 3), math.inf, 1.3 * exp_h)
+    frame = cv2.dilate(hl | vl, np.ones((5, 5), np.uint8))
+    contours, _ = cv2.findContours(frame, cv2.RETR_EXTERNAL,
+                                   cv2.CHAIN_APPROX_SIMPLE)
 
     best, best_score = None, math.inf
     for c in contours:
+        # The frame is often not closed on the scan (faint or broken lines),
+        # so work with its convex hull rather than with the contour itself.
+        c = cv2.convexHull(c)
         (cx, cy), (w, h), angle = cv2.minAreaRect(c)
         if w < h:                       # normalise so that w is the long side
             w, h = h, w
@@ -73,10 +96,10 @@ def find_box(gray, dpi):
             continue
         if abs(w / h - BOX_ASPECT) > 0.25:
             continue
-        # The contour must really look like a rectangle (handwriting touching
-        # the frame slightly reduces the filled fraction, hence 0.8).
+        # The hull must really look like a rectangle (an L-shaped or
+        # triangular set of lines has a much smaller filled fraction).
         fill = cv2.contourArea(c) / (w * h)
-        if fill < 0.8:
+        if fill < 0.9:
             continue
         score = abs(w / exp_w - 1) + abs(h / exp_h - 1) + (1 - fill)
         if score < best_score:
@@ -85,7 +108,10 @@ def find_box(gray, dpi):
     if best is None:
         return None
 
-    pts = cv2.boxPoints(cv2.minAreaRect(best))       # 4 corners, any order
+    # Undo the growth due to the two dilations above (1 + 2 px per side) so
+    # that the corners lie on the frame lines.
+    (cx, cy), (w, h), angle = cv2.minAreaRect(best)
+    pts = cv2.boxPoints(((cx, cy), (w - 6, h - 6), angle))  # any order
     # Sort into TL, TR, BR, BL for an (almost) upright box.
     s, d = pts.sum(axis=1), np.diff(pts, axis=1).ravel()
     tl, br = pts[np.argmin(s)], pts[np.argmax(s)]
