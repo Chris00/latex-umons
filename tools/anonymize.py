@@ -25,6 +25,7 @@ Requirements: pip install pymupdf opencv-python-headless numpy
 Debian: apt install python3-pymupdf python3-opencv python3-numpy
 """
 
+# pyright: reportUnusedCallResult=false
 import argparse
 import math
 import sys
@@ -64,7 +65,7 @@ OUTSIDE_ZONES = [
 # ---------------------------------------------------------------------------
 
 
-def estimate_skew(bw, min_len):
+def estimate_skew(bw, min_len: float):
     """Return the skew of the page in degrees (positive: the text lines go
     down to the right), from the long, nearly horizontal straight lines
     (frame of the identification box, rule under the title, ...)."""
@@ -86,7 +87,7 @@ def estimate_skew(bw, min_len):
     return float(ang[order][np.searchsorted(cum, cum[-1] / 2)])
 
 
-def find_box(gray, dpi):
+def find_box(gray, dpi: int):
     """Return the 4 corners (TL, TR, BR, BL, in reading orientation) of the
     identification box in the grayscale page image, or None."""
     px_per_pt = dpi / 72.0
@@ -215,7 +216,7 @@ def render(page, dpi):
 def anonymize(src, dst, dpi=200, quality=80, debug_dir=None):
     doc = pymupdf.open(src)
     out = pymupdf.open()
-    failures = []
+    failures: list[int] = []
     for i, page in enumerate(doc):
         img = render(page, dpi)
         # The box is always searched for at the same resolution, whatever
@@ -257,7 +258,7 @@ def main():
                     help="output directory (default: ./anonymized)")
     ap.add_argument("--dpi", type=int, default=200,
                     help="resolution of the output pages (default: 200); "
-                         "the box is always detected at %d dpi" % DETECT_DPI)
+                    + "the box is always detected at %d dpi" % DETECT_DPI)
     ap.add_argument("--quality", type=int, default=80,
                     help="JPEG quality of the output pages (default: 80)")
     ap.add_argument("--debug", action="store_true",
@@ -279,7 +280,7 @@ def main():
         if failures:
             # Usually blank versos / scratch pages, but worth a glance.
             print(f"  no Nom/Prénom box found (page left unchanged): "
-                  f"{', '.join(map(str, failures))}", file=sys.stderr)
+                  + f"{', '.join(map(str, failures))}", file=sys.stderr)
 
 
 if __name__ == "__main__":
