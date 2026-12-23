@@ -219,6 +219,8 @@
   \translatelet{\tests@tmp}{Section}%
   \ifx \tests@tmp\empty \else \tests@tmp\tests@activecolon \fi}
 
+\newcommand{\testsectionname}[1]{\renewcommand{\section@name}{#1}}
+
 \newcommand{\studentlastname}{}
 \newcommand{\studentfirstname}{}
 
@@ -707,8 +709,8 @@
 \newcommand{\tests@section@rulers}{{%
   \color[gray]{0.5}%
   \hspace{3pt}%
-  \tests@onechar[5mm]\tests@onechar[5mm]%
-  \tests@onechar[5mm]\tests@onechar[5mm]\tests@onechar[5mm]}}
+  \tests@onechar[4.8mm]\tests@onechar[4.8mm]\tests@onechar[4.8mm]%
+  \tests@onechar[4.8mm]\tests@onechar[4.8mm]\tests@onechar[4.8mm]}}
 
 \fi
 
