@@ -62,7 +62,7 @@ class TeX:
 
 
 class Students:
-    list: List[Student]
+    list: list[Student]
     tex: TeX
 
     def __init__(self, tex: TeX):
@@ -158,21 +158,21 @@ class Email:
         self.conf = ConfigParser(interpolation=ExtendedInterpolation())
         global_conf = global_conf_file()
         if os.path.isfile(global_conf):
-            self.merge(global_conf)
+            self._merge(global_conf)
         conffile0 = "tests.ini"
         conffile1 = tex.name + ".ini"
         exists_ini = False
         if os.path.isfile(conffile0):
-            self.merge(conffile0) # may contain options for all exams
+            self._merge(conffile0) # may contain options for all exams
             exists_ini = True
         if os.path.isfile(conffile1):
-            self.merge(conffile1)
+            self._merge(conffile1)
             exists_ini = True
         if not exists_ini:
             raise Error("Aucun fichier de configuration"
                         " ({}, {}) trouvé.".format(conffile0, conffile1))
 
-    def merge(self, conf_file):
+    def _merge(self, conf_file):
         self.conf.read(conf_file)
         if "Prof" in self.conf:
             prof = self.conf["Prof"]
