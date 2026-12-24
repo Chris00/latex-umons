@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy", "opencv-python-headless", "pymupdf"]
+# ///
 """Erase the handwritten "Nom" and "Prénom" fields from scanned exam copies.
 
 Each page of the exam has, in its top-right corner, a framed box
@@ -22,8 +26,9 @@ the original PDF content).  The "Matricule" and "Section" fields are kept.
 Usage:
     python3 anonymize.py scan1.pdf [scan2.pdf ...] [-o OUTDIR] [--debug]
 
-Requirements: pip install pymupdf opencv-python-headless numpy
-Debian: apt install python3-pymupdf python3-opencv python3-numpy
+Requirements: either uv (https://docs.astral.sh/uv/), to be run as
+    uv run anonymize.py scan1.pdf ...
+or, on Debian, apt install python3-pymupdf python3-opencv python3-numpy
 """
 
 # pyright: reportUnusedCallResult=false

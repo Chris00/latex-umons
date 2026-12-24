@@ -1,4 +1,26 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#     "numpy",
+#     "opencv-python-headless",
+#     "pymupdf",
+#     "scipy",
+#     "sentencepiece",
+#     "torch",
+#     "transformers<5",
+# ]
+#
+# # On Linux, the default version of torch comes with several GB of
+# # libraries for NVIDIA cards.
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+# ///
 """Identify the students from the names handwritten on scanned exam copies.
 
     identify.py match students.csv Q1.pdf Q2_4pages.pdf ...
@@ -21,9 +43,9 @@ pages of each copy.
 Everything is done on this computer.  The store holds personal data: it is
 only readable by you, and must stay out of any repository.
 
-Requirements: pip install torch 'transformers<5' sentencepiece scipy \\
-    pymupdf opencv-python-headless
-The recognition model must be downloaded once: identify.py download
+Requirements: uv (https://docs.astral.sh/uv/), which installs what this
+script needs the first time you run it.  Then download the recognition model
+(more than 2 GB), also only once: identify.py download
 """
 
 # pyright: reportUnusedCallResult=false
@@ -248,7 +270,7 @@ class TrOCR:
             import torch
             from transformers import TrOCRProcessor, VisionEncoderDecoderModel
         except ImportError as e:
-            sys.exit(f"{e} (see the requirements: identify.py --help)")
+            sys.exit(f"{e}: run this script with uv (see identify.py --help)")
         self.torch = torch
         try:
             self.proc = TrOCRProcessor.from_pretrained(MODEL % size,

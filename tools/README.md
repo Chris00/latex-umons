@@ -12,4 +12,5 @@
 - [identify.py](identify.py) finds which students of a CSV list wrote
   the scanned copies, from their handwritten names.  It remembers the
   handwriting of the copies you confirm, in
-  `~/.local/share/umons-tests/`, to do better on the next exams.
+  `~/.local/share/umons-tests/`, to do better on the next exams.  It
+  requires [uv](https://docs.astral.sh/uv/), which installs the rest.
