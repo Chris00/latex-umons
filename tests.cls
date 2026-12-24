@@ -269,17 +269,32 @@
 \newcommand{\testsection}[1]{\gdef\tests@section@change{#1}}
 \newcommand{\tests@display@section}{%
   \ifx \studentsection\empty
-    % Enlarge the spaces so that each choice can be circled.
-    {\tests@smallnamesfont \spaceskip=1.8em\relax \ \tests@sectionchoices}%
+    {\tests@smallnamesfont \tests@display@sectionchoices}%
   \else \studentsection \fi}
 \testsection{}
 
-%% Sections to circle (separated by spaces) when \testsection is not
-%% given.  The optional argument is displayed on the first page only.
-\newcommand{\testsectionchoices}[2][]{%
-  \gdef\tests@sectionlegend@change{#1}%
-  \gdef\tests@sectionchoices@change{#2}}
-\testsectionchoices[M = Math, P = Phys, I = Info, MI = Master Info]{M P I MI}
+%% Sections to circle when \testsection is not given: comma separated
+%% list of "abbreviation = explanation".  The explanations (optional)
+%% are displayed on the first page only.
+\newcommand{\testsectionchoices}[1]{\gdef\tests@sectionchoices@change{#1}}
+\testsectionchoices{M = Math, P = Phys, I = Info, MI = Master Info}
+
+\newcommand{\tests@foreach@sectionchoice}[1]{% <macro taking #1=#2=#3\@nil>
+  \@for\tests@tmp:=\tests@sectionchoices\do{%
+    \expandafter#1\tests@tmp==\@nil}}
+% Spread the abbreviations so that each one can be circled.
+\newcommand{\tests@display@sectionchoices}{%
+  \tests@foreach@sectionchoice\tests@sectionchoice@abbrev}
+\def\tests@sectionchoice@abbrev#1=#2=#3\@nil{%
+  \hspace{1.8em}\ignorespaces #1\unskip}
+\newcommand{\tests@display@sectionlegend}{%
+  \let\tests@legend@sep\@empty
+  \tests@foreach@sectionchoice\tests@sectionchoice@legend}
+\def\tests@sectionchoice@legend#1=#2=#3\@nil{%
+  \ifx\relax#2\relax \else
+    \tests@legend@sep \def\tests@legend@sep{, }%
+    \ignorespaces #1\unskip\ =\ \ignorespaces #2\unskip
+  \fi}
 
 \newif\iftests@section % No “section” for students
 \tests@sectiontrue % default
@@ -418,7 +433,6 @@
   \tests@section@hook@toggle
   \tests@defexpand\studentsection{\tests@section@change}%
   \tests@defexpand\tests@sectionchoices{\tests@sectionchoices@change}%
-  \tests@defexpand\tests@sectionlegend{\tests@sectionlegend@change}%
   \tests@defexpand\tests@title@firstpage{\tests@title@firstpage@change}%
   \tests@defexpand\@title{\tests@title@change}%
   \tests@defexpand\tests@thetest{\tests@thetests@change}%
@@ -532,13 +546,25 @@
   \ifnum\tests@nlines=2 \tests@studentbox@skips{1.5}{1.5}{1}%
   \else \tests@studentbox@skips{1}{1}{0.5}\fi}
 
-% Explanation of the sections to circle.
+% Explanation of the sections to circle, below the title line and at the
+% left of the box if the latter goes below the line.
 \newcommand{\tests@FirstPage@sectionlegend}{%
-  \iftests@studentbox \iftests@section \ifx \studentsection\empty
-    \ifx \tests@sectionlegend\empty \else
-      {\raggedleft \tests@smallnamesfont \strut \tests@sectionlegend \par}%
-    \fi
-  \fi \fi \fi}
+  \setbox0=\hbox{\tests@smallnamesfont
+    \iftests@studentbox \iftests@section \ifx \studentsection\empty
+      \tests@display@sectionlegend
+    \fi \fi \fi}%
+  \ifdim\wd0>0pt
+    {\parskip=0pt \raggedleft
+      \ifdim\tests@boxoverhang>0pt
+        \advance\rightskip by \dimexpr\tests@boxwidth + 2mm\relax \fi
+      \tests@smallnamesfont \strut \unhbox0 \par}%
+  \else \ifdim\tests@boxoverhang>0pt
+    \kern\dimexpr\tests@boxoverhang - 6pt\relax
+  \fi \fi}
+
+% How much the box goes below the title (the title line is 6pt lower).
+\newlength{\tests@boxoverhang}
+\newlength{\tests@boxwidth}
 
 \iftests@logo
 %% UMONS logo
@@ -573,9 +599,15 @@
   \iftests@studentbox \setbox0=\vbox{\tests@FirstPage@studentbox}
   \else \setbox0=\hbox{{\testscorrection
       \rotatebox{10}{\translate{Correction}}}}\fi
+  % A box with 4 lines goes below the title line (as on the other pages).
+  \setlength{\tests@boxoverhang}{0pt}%
+  \iftests@studentbox \ifnum\tests@nlines>3
+    \setlength{\tests@boxoverhang}{\dimexpr 14pt + \tests@titleskip}%
+  \fi \fi
+  \setlength{\tests@boxwidth}{\wd0}%
   %
   \noindent
-  \vbox to \ht0{%
+  \vbox to \dimexpr\ht0 - \tests@boxoverhang\relax{%
     \halign{##\hfil\crcr
       \iftests@studentbox
         \noalign{\vskip\tests@titleskip \vspace*{\tests@rulethickness}}\fi
@@ -592,13 +624,18 @@
         \vspace*{\tests@rulethickness}}%
       \fi}}%
   \hfill
+  \smash{\lower\tests@boxoverhang\hbox{%
   \iftests@studentbox \iftestscorrection % Correction written underneath box
   \rlap{\smash{\testscorrection\color[gray]{0.85}%
       \rotatebox{\ifcase\tests@nlines \or\or 13\or 17\else 23\fi}{%
         \translate{Correction}}}}%
   \fi \fi
-  \box0
-  \vspace*{6pt}\hrule height 2\tests@rulethickness
+  \box0}}%
+  \vspace*{6pt}%
+  \ifdim\tests@boxoverhang>0pt
+    \hrule height 2\tests@rulethickness
+      width \dimexpr\hsize - \tests@boxwidth\relax
+  \else \hrule height 2\tests@rulethickness \fi
   \par
   \tests@FirstPage@sectionlegend
   \addvspace{\tests@beforetext}}}
