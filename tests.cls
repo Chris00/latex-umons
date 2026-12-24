@@ -521,6 +521,7 @@
 % Box for `nom',... to fill.  The arguments are the vertical spaces, as
 % multiples of \tests@titleskip.
 \newcommand{\tests@studentbox@skips}[3]{% <top> <between lines> <bottom>
+  \multiply\tests@rulethickness by2 % same as the title line
   \tests@namesfont
   \offinterlineskip
   \halign to 56mm{\vrule width \tests@rulethickness ##&
@@ -649,7 +650,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \newcommand{\tests@studentbox}{%
-  \multiply\tests@rulethickness by2
   \ifcase\tests@nlines \or\or \tests@studentbox@skips{1.3}{1.5}{0.7}%
   \or \tests@studentbox@skips{1}{1}{0.5}%
   \else \tests@studentbox@skips{0.65}{0.65}{0.5}\fi}
