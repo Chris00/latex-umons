@@ -1,4 +1,4 @@
-\documentclass[12pt,a4paper, no-auto-maketitle%,correction
+\documentclass[12pt,a4paper, no-auto-maketitle, matricule%,correction
 ]{tests}
 % L'option "no-auto-maketitle" assure qu'un test n'est pas
 % automatiquement démarré par \begin{document} mais par un \maketitle
@@ -11,11 +11,11 @@
 
 % Ce fichier CSV sera en général généré par un programme externe.
 \begin{filecontents*}{tests-exemple2.csv}
-  Nom, Prenom, Section, abstract, Q1
-  Küal, Élise, math, 1, 2
-  Orval, Übèck, informatique, 2, 1
-  Pas d'abstract, &Q1, math, , 1
-  Pas de Q1, mais abstract, math, 1
+  Nom, Prenom, matricule, Section, abstract, Q1
+  Küal, Élise, 234521, math, 1, 2
+  Orval, Übèck, 123456, informatique, 2, 1
+  Pas d'abstract, &Q1, 121212, math, , 1
+  Pas de Q1, mais abstract, 212121, math, 1
 \end{filecontents*}
 
 \exam

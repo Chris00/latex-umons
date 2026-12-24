@@ -1,13 +1,16 @@
-\documentclass[12pt,a4paper, rulers%,correction
+\documentclass[12pt,a4paper, rulers, matricule%,correction
 ]{tests}
 % Si vous ajoutez l'option "logo", la case pour les noms est remplacée
 % par un logo.  Utilisez \settestlogo{nom du fichier} pour le
 % déclarer.  Le défaut est "UMONS+txt".
 %
+% L'option "matricule" ajoute une ligne « Matricule » à la case pour
+% les noms.
+%
 % L'option "correction" indique que c'est une correction et imprime
 % les questions en italique.  Le contenu des environnements « answer »
-% sont affichés.  Dans ce cas, si le nom, le prénom ou la section sont
-% spécifiés, la boite avec ces informations continue de s'afficher.
+% sont affichés.  Dans ce cas, si le nom, le prénom, le matricule ou la
+% section sont spécifiés, la boite avec ces informations continue de s'afficher.
 % Si vous ne le voulez pas, déclarez ces informations dans
 % \iftestscorrection\else ... \fi.
 
@@ -30,22 +33,27 @@
 % « \testsectionfalse » (avant \begin{document} ou avant \maketitle)
 % pour désactiver cette demande dans la boite « Nom, Prénom, Section »
 % (« \testsectiontrue » permet de rétablir les sections.)
+%
+% Sections à entourer, séparées par des espaces.  L'explication
+% (optionnelle) n'est affichée que sur la première page.  Le défaut est :
+% \testsectionchoices[M = Math, P = Phys, I = Info, MI = Master Info]{M P I MI}
 
 % \testauthor{Votre nom} % Pour les métadonnées PDF
 % \testlastname{Nom de l'étudiant} % Pour des tests spécifiques
 % \testfirstname{Prénom (étudiant)}% Pour des tests spécifiques
+% \testmatricule{123456} % Matricule (affiché avec l'option "matricule")
 % \testsection{Section (étudiant)} % Pour une section spécifique
 % \testsectionfalse % N'affiche pas de « section »
 %%% À l'intérieur d'un test, ces informations sont stockées dans
-%%% \studentlastname, \studentfirstname et \studentsection, ce qui
-%%% permet d'activer certaines options pour des étudiants spécifiques.
+%%% \studentlastname, \studentfirstname, \studentmatricule et
+%%% \studentsection, ce qui permet d'activer certaines options pour des étudiants spécifiques.
 
 
 \begin{filecontents*}{tests-exemple.csv}
 Nom, Prenom, matricule, edo, droite, c
-Leblanc, Sophie, 23452, 1, 2
-       , Alexandre, 12345, 2, 1, 42
-Spécial$, $Virg#i~n{,}i^e%, 12121, 1, 1, \pi
+Leblanc, Sophie, 234521, 1, 2
+       , Alexandre, 123456, 2, 1, 42
+Spécial$, $Virg#i~n{,}i^e%, 121212, 1, 1, \pi
 \end{filecontents*}
 
 \setlength{\parskip}{1ex}
@@ -134,11 +142,12 @@ selon que le document est en mode correction ou non.
 
     Vous pouvez récupérer le nom (resp.\ le prénom) de l'étudiant
     grâce à \texttt{\textbackslash studentlastname} (resp.\
-    \texttt{\textbackslash studentfirstname}).  La section est dans
-    \texttt{\textbackslash studentsection}. Ici :
+    \texttt{\textbackslash studentfirstname}).  La
+    section et le matricule sont aussi accessibles.  Ici :
     \begin{itemize}
     \item \texttt{\textbackslash studentlastname} $\to$ \studentlastname
     \item \texttt{\textbackslash studentfirstname} $\to$ \studentfirstname
+    \item \texttt{\textbackslash studentmatricule} $\to$ \studentmatricule
     \item \texttt{\textbackslash studentsection} $\to$ \studentsection
     \end{itemize}
   \end{question}
@@ -185,7 +194,7 @@ par un programme externe (par exemple libreoffice avec
 \verb+RANDBETWEEN(a,b)+ pour répartir les variantes aléatoirement).
 La première ligne est composée des noms des
 colonnes avec impérativement au moins «~Nom~», «~Prenom~» (sans
-accent), éventuellement «~Section~», et les noms des questions (ici
+accent), éventuellement «~matricule~» et «~Section~», et les noms des questions (ici
 «~edo~» et «~droite~») du test.
 
 La colonne «~c~» ne donne pas le n° d'une variante de question mais

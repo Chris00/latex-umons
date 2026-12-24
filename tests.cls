@@ -13,6 +13,9 @@
 \newif\iftests@want@rulers \tests@want@rulersfalse
 \DeclareOption{rulers}{\tests@want@rulerstrue}
 
+\newif\iftests@matricule \tests@matriculefalse
+\DeclareOption{matricule}{\tests@matriculetrue}% Ask for the student ID
+
 \newif\iftestscorrection \testscorrectionfalse
 \DeclareOption{correction}{\testscorrectiontrue}
 
@@ -44,6 +47,7 @@
 
 \providetranslation[to=english]{Test no}{Test \#}
 \providetranslation[to=english]{continued}{cont'd}
+\providetranslation[to=english]{Matricule}{Student ID}
 
 \providetranslation[to=french]{Name}{Nom}
 \providetranslation[to=french]{Firstname}{Pr\'enom}
@@ -51,6 +55,7 @@
 \providetranslation[to=french]{Exam}{Examen}
 \providetranslation[to=french]{Rated exercise}{Coté}
 \providetranslation[to=french]{Test no}{Test n$^\circ$}
+\providetranslation[to=french]{Matricule}{Matricule}
 % \providetranslation[to=french]{Section}{Section}
 \providetranslation[to=french]{True}{Vrai}
 \providetranslation[to=french]{False}{Faux}
@@ -215,6 +220,9 @@
 \newcommand{\prenom@name}{%
   \translatelet{\tests@tmp}{Firstname}%
   \ifx \tests@tmp\empty \else \tests@tmp\tests@activecolon \fi}
+\newcommand{\matricule@name}{%
+  \translatelet{\tests@tmp}{Matricule}%
+  \ifx \tests@tmp\empty \else \tests@tmp\tests@activecolon \fi}
 \newcommand{\section@name}{%
   \translatelet{\tests@tmp}{Section}%
   \ifx \tests@tmp\empty \else \tests@tmp\tests@activecolon \fi}
@@ -223,6 +231,7 @@
 
 \newcommand{\studentlastname}{}
 \newcommand{\studentfirstname}{}
+\newcommand{\studentmatricule}{}
 
 \newcommand{\testlastname}[1]{%
   \edef\tests@lastname@tmp{#1}%
@@ -245,12 +254,32 @@
 \testlastname{}% Only takes effect at \maketitle
 \testfirstname{}
 
+%% The student ID is only displayed with the class option "matricule".
+\newcommand{\testmatricule}[1]{%
+  \edef\tests@matricule@tmp{#1}%
+  \ifx \tests@matricule@tmp\empty  \gdef\tests@matricule@change{}%
+  \else                            \gdef\tests@matricule@change{#1}\fi}
+\newcommand{\tests@display@matricule}{%
+  \ifx \studentmatricule\empty
+    \iftests@want@rulers \tests@matricule@rulers \fi
+  \else \studentmatricule \fi}
+\testmatricule{}
+
 \newcommand{\tests@section@change}{}
 \newcommand{\testsection}[1]{\gdef\tests@section@change{#1}}
 \newcommand{\tests@display@section}{%
-  \ifx \studentsection\empty \iftests@want@rulers \tests@section@rulers \fi
+  \ifx \studentsection\empty
+    % Enlarge the spaces so that each choice can be circled.
+    {\tests@smallnamesfont \spaceskip=1.8em\relax \ \tests@sectionchoices}%
   \else \studentsection \fi}
 \testsection{}
+
+%% Sections to circle (separated by spaces) when \testsection is not
+%% given.  The optional argument is displayed on the first page only.
+\newcommand{\testsectionchoices}[2][]{%
+  \gdef\tests@sectionlegend@change{#1}%
+  \gdef\tests@sectionchoices@change{#2}}
+\testsectionchoices[M = Math, P = Phys, I = Info, MI = Master Info]{M P I MI}
 
 \newif\iftests@section % No “section” for students
 \tests@sectiontrue % default
@@ -259,6 +288,10 @@
   \def\tests@section@hook@toggle{\global\tests@sectiontrue}}
 \newcommand{\testsectionfalse}{%
   \def\tests@section@hook@toggle{\global\tests@sectionfalse}}
+
+%% Number of lines of the box to be filled by the student.
+\newcommand{\tests@nlines}{%
+  \numexpr 2 \iftests@matricule +1\fi \iftests@section +1\fi \relax}
 
 %% If one needs to change ``Mathematique Elementaire'' to something else:
 \newcommand\tests@title@change{Math\'ematique \'El\'ementaire}
@@ -381,8 +414,11 @@
   \tests@defexpand\tests@datepdf{\tests@datepdf@change}%
   \tests@defexpand\studentlastname{\tests@lastname@change}%
   \tests@defexpand\studentfirstname{\tests@firstname@change}%
+  \tests@defexpand\studentmatricule{\tests@matricule@change}%
   \tests@section@hook@toggle
   \tests@defexpand\studentsection{\tests@section@change}%
+  \tests@defexpand\tests@sectionchoices{\tests@sectionchoices@change}%
+  \tests@defexpand\tests@sectionlegend{\tests@sectionlegend@change}%
   \tests@defexpand\tests@title@firstpage{\tests@title@firstpage@change}%
   \tests@defexpand\@title{\tests@title@change}%
   \tests@defexpand\tests@thetest{\tests@thetests@change}%
@@ -395,6 +431,9 @@
       \ifx \studentfirstname\empty
         \iftests@section
           \ifx \studentsection\empty  \tests@studentboxfalse \fi
+        \fi
+        \iftests@matricule
+          \ifx \studentmatricule\empty \else \tests@studentboxtrue \fi
         \fi
       \fi
     \fi
@@ -465,26 +504,41 @@
 \newcommand{\tests@skipBeforeQuestion}{1.5ex}
 \newcommand{\tests@skipAfterQuestion}{4ex}
 
-\newcommand{\tests@FirstPage@studentbox}{%
-  % Box for `nom',... to fill
+% Box for `nom',... to fill.  The arguments are the vertical spaces, as
+% multiples of \tests@titleskip.
+\newcommand{\tests@studentbox@skips}[3]{% <top> <between lines> <bottom>
   \tests@namesfont
   \offinterlineskip
   \halign to 56mm{\vrule width \tests@rulethickness ##&
       \strut \ ##\hfil\tabskip 0pt plus 1000pt&
       \vrule width \tests@rulethickness ##\tabskip 0pt\crcr
-    \noalign{\hrule height \tests@rulethickness depth 0pt}
-    \iftests@section  height \tests@titleskip&\omit&\cr %% extra vspace
-    \else             height 1.5\tests@titleskip&\omit&\cr \fi
+    \noalign{\hrule height \tests@rulethickness depth 0pt}%
+    height #1\tests@titleskip&\omit&\cr
     &\nom@name \rlap{\ \tests@display@lastname}&\cr
-    \iftests@section  height \tests@titleskip&\omit&\cr
-    \else             height 1.5\tests@titleskip&\omit&\cr  \fi
+    height #2\tests@titleskip&\omit&\cr
     &\prenom@name \rlap{\ \tests@display@firstname}&\cr
-    height \tests@titleskip&\omit&\cr
-    \iftests@section
-      &\section@name \rlap{\ \tests@display@section}&\cr
-      height .5\tests@titleskip&\omit&\cr
+    \iftests@matricule
+      height #2\tests@titleskip&\omit&\cr
+      &\matricule@name \rlap{\ \tests@display@matricule}&\cr
     \fi
-    \noalign{\hrule  height \tests@rulethickness depth 0pt}}}
+    \iftests@section
+      height #2\tests@titleskip&\omit&\cr
+      &\section@name \rlap{\ \tests@display@section}&\cr
+    \fi
+    height #3\tests@titleskip&\omit&\cr
+    \noalign{\hrule height \tests@rulethickness depth 0pt}}}
+
+\newcommand{\tests@FirstPage@studentbox}{%
+  \ifnum\tests@nlines=2 \tests@studentbox@skips{1.5}{1.5}{1}%
+  \else \tests@studentbox@skips{1}{1}{0.5}\fi}
+
+% Explanation of the sections to circle.
+\newcommand{\tests@FirstPage@sectionlegend}{%
+  \iftests@studentbox \iftests@section \ifx \studentsection\empty
+    \ifx \tests@sectionlegend\empty \else
+      {\raggedleft \tests@smallnamesfont \strut \tests@sectionlegend \par}%
+    \fi
+  \fi \fi \fi}
 
 \iftests@logo
 %% UMONS logo
@@ -540,11 +594,14 @@
   \hfill
   \iftests@studentbox \iftestscorrection % Correction written underneath box
   \rlap{\smash{\testscorrection\color[gray]{0.85}%
-      \rotatebox{\iftests@section 17\else 13\fi}{\translate{Correction}}}}%
+      \rotatebox{\ifcase\tests@nlines \or\or 13\or 17\else 23\fi}{%
+        \translate{Correction}}}}%
   \fi \fi
   \box0
   \vspace*{6pt}\hrule height 2\tests@rulethickness
-  \par\addvspace{\tests@beforetext}}}
+  \par
+  \tests@FirstPage@sectionlegend
+  \addvspace{\tests@beforetext}}}
 
 \fi
 
@@ -556,32 +613,9 @@
 
 \newcommand{\tests@studentbox}{%
   \multiply\tests@rulethickness by2
-  \tests@namesfont
-  \offinterlineskip
-  \halign to 56mm{\vrule width \tests@rulethickness ##&
-      \strut \ ##\hfil\tabskip 0pt plus 1000pt&
-      \vrule width \tests@rulethickness ##\tabskip 0pt\crcr
-    \noalign{\hrule height \tests@rulethickness depth 0pt}%
-    \iftests@section
-      height \tests@titleskip&\omit&\cr %% extra vspace
-    \else
-      height 1.3\tests@titleskip&\omit&\cr
-    \fi
-    &\nom@name \rlap{\ \tests@display@lastname}&\cr
-    \iftests@section
-      height \tests@titleskip&\omit&\cr
-    \else
-      height 1.5\tests@titleskip&\omit&\cr
-    \fi
-    &\prenom@name \rlap{\ \tests@display@firstname}&\cr
-    \iftests@section
-      height \tests@titleskip&\omit&\cr
-      &\section@name \rlap{\ \tests@display@section}&\cr
-      height 0.5\tests@titleskip&\omit&\cr
-    \else
-      height 0.7\tests@titleskip&\omit&\cr
-    \fi
-    \noalign{\hrule height \tests@rulethickness depth 0pt}}}
+  \ifcase\tests@nlines \or\or \tests@studentbox@skips{1.3}{1.5}{0.7}%
+  \or \tests@studentbox@skips{1}{1}{0.5}%
+  \else \tests@studentbox@skips{0.65}{0.65}{0.5}\fi}
 
 \iftests@logo
 %% UMONS logo
@@ -662,6 +696,8 @@
       \hfill 
       \smash{\vtop{\unvbox0}}\par
       \hrule height 0pt depth 0pt %% This is the \vbox baseline...
+      % Raise the header so that a higher box does not touch the text.
+      \ifnum\tests@nlines>3 \vskip 4mm \fi
       }%
     }}%
   \renewcommand\@oddfoot{\reset@font \hfil \tests@thepage/\thetotalpage}%
@@ -706,11 +742,11 @@
   \tests@onechar\tests@onechar\tests@onechar\tests@onechar
   \egroup}
 
-\newcommand{\tests@section@rulers}{{%
+\newcommand{\tests@matricule@rulers}{{%
   \color[gray]{0.5}%
-  \hspace{3pt}%
-  \tests@onechar[4.8mm]\tests@onechar[4.8mm]\tests@onechar[4.8mm]%
-  \tests@onechar[4.8mm]\tests@onechar[4.8mm]\tests@onechar[4.8mm]}}
+  \hspace{1pt}%
+  \tests@onechar[4mm]\tests@onechar[4mm]\tests@onechar[4mm]%
+  \tests@onechar[4mm]\tests@onechar[4mm]\tests@onechar[4mm]}}
 
 \fi
 
@@ -1138,6 +1174,7 @@
           % Generate a new test from the data
           \tests@CSV@apply\testlastname{Nom}%
           \tests@CSV@apply\testfirstname{Prenom}%
+          \tests@CSV@apply\testmatricule{matricule}%
           \tests@CSV@apply\testsection{Section}%
           \maketitle
           \expandafter\tests@CSV@loop@questions \tests@CSV@questions,\relax,%
