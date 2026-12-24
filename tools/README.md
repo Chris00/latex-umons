@@ -7,3 +7,9 @@
   build a PDF for each student.  If an `.ini` file containing the
   template message, it can also send the appropriate file to each
   student.
+- [anonymize.py](anonymize.py) erases the handwritten names from the
+  scanned copies made with `tests.cls`.
+- [identify.py](identify.py) finds which students of a CSV list wrote
+  the scanned copies, from their handwritten names.  It remembers the
+  handwriting of the copies you confirm, in
+  `~/.local/share/umons-tests/`, to do better on the next exams.
