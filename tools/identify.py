@@ -4,6 +4,7 @@
 # dependencies = [
 #     "numpy",
 #     "opencv-python-headless",
+#     "pillow",
 #     "pymupdf",
 #     "scipy",
 #     "sentencepiece",
@@ -79,6 +80,7 @@ MODEL = "microsoft/trocr-%s-handwritten"
 
 # The scores are natural logarithms of probabilities.
 SURE_LEAD = 10.0    # lead over the 2nd student for a copy not to be doubtful
+WIDTH_RATIO = 5.2   # width / height of the images with a margin
 MAX_DROP = 20.0     # do not assign a student that much worse than the best
 
 
@@ -268,10 +270,12 @@ class TrOCR:
         os.environ.setdefault("HF_HUB_OFFLINE", "1")    # nothing is sent
         try:
             import torch
-            from transformers import TrOCRProcessor, VisionEncoderDecoderModel
+            from transformers import (TrOCRProcessor,
+                                      VisionEncoderDecoderModel, logging)
         except ImportError as e:
             sys.exit(f"{e}: run this script with uv (see identify.py --help)")
         self.torch = torch
+        logging.set_verbosity_error()   # some weights are missing: not used
         try:
             self.proc = TrOCRProcessor.from_pretrained(MODEL % size,
                                                        use_fast=False)
@@ -280,6 +284,9 @@ class TrOCR:
         except OSError:
             sys.exit("Model not found; to get it: "
                      + f"identify.py download --model {size}")
+        # Recent processors are twice as fast with half the precision.
+        if getattr(torch.cpu, "_is_avx512_bf16_supported", lambda: False)():
+            self.model = self.model.to(torch.bfloat16)
         self.tok = self.proc.tokenizer
         self.start = next(i for i in (
             self.model.generation_config.decoder_start_token_id,
@@ -293,37 +300,97 @@ class TrOCR:
                        for s in (name, plain(name))})
 
     def score(self, img, names):
-        """The array of log P(name | img)."""
-        torch = self.torch
+        """The array of log P(name | img).  TrOCR distorts the images into
+        squares: to depend less on their width, take the mean of the scores
+        of the image and of the image with a white margin on its right."""
+        h, w = img.shape[:2]
+        score = self._score(img, names)
+        margin = round(WIDTH_RATIO * h) - w
+        if margin > 0:
+            img = cv2.copyMakeBorder(img, 0, 0, 0, margin,
+                                     cv2.BORDER_CONSTANT, value=(255,) * 3)
+            score = (score + self._score(img, names)) / 2
+        return score
+
+    def _score(self, img, names):
         unique = sorted(set(names))
-        todo = [(i, self.tok(v, add_special_tokens=False).input_ids
-                 + [self.tok.eos_token_id])
-                for i, name in enumerate(unique) for v in self.variants(name)]
-        todo.sort(key=lambda t: len(t[1]))
-        best = np.full(len(unique), -np.inf)
-        with torch.inference_mode():
+        owner, seqs = [], []
+        for i, name in enumerate(unique):
+            for v in self.variants(name):
+                owner.append(i)
+                seqs.append(self.tok(v, add_special_tokens=False).input_ids
+                            + [self.tok.eos_token_id])
+        with self.torch.inference_mode():
             pixels = self.proc(images=img, return_tensors="pt").pixel_values
+            pixels = pixels.to(self.model.dtype)
             states = self.model.encoder(pixels).last_hidden_state
-            for k in range(0, len(todo), 128):
-                part = todo[k:k + 128]
-                n = max(len(t) for _, t in part)
-                target = torch.tensor([t + [-1] * (n - len(t))
-                                       for _, t in part])
-                known = target >= 0
-                # The padding is at the end: it does not influence the rest.
-                inputs = torch.cat(
-                    [torch.full((len(part), 1), self.start),
-                     target[:, :-1].masked_fill(~known[:, :-1],
-                                                self.tok.pad_token_id)], 1)
-                logits = self.model.decoder(
-                    input_ids=inputs, use_cache=False,
-                    encoder_hidden_states=states.expand(len(part), -1, -1)
-                ).logits.log_softmax(-1)
-                logp = logits.gather(2, target.clamp(min=0)[..., None])[..., 0]
-                for (i, _), p in zip(part, (logp * known).sum(1).tolist()):
-                    best[i] = max(best[i], p)
+            logp = self._log_probabilities(states, seqs)
+        best = np.full(len(unique), -np.inf)
+        np.maximum.at(best, owner, logp)
         index = {name: i for i, name in enumerate(unique)}
         return best[[index[name] for name in names]]
+
+    def _log_probabilities(self, states, seqs):
+        """The logarithms of the probabilities of sequences of tokens given
+        the output of the encoder.
+
+        This is what the decoder of transformers computes, but on the tree
+        of the prefixes of all the sequences: each prefix is only processed
+        once, and so is the output of the encoder (it is not duplicated for
+        each sequence).  This is what makes a long list of names tractable.
+        """
+        torch = self.torch
+        attention = torch.nn.functional.scaled_dot_product_attention
+        decoder = self.model.decoder.model.decoder
+
+        def heads(x, att):      # (..., time, dim) -> (..., heads, time, dim')
+            return x.view(*x.shape[:-1], att.num_heads,
+                          att.head_dim).transpose(-3, -2)
+
+        cross = [(heads(at.k_proj(states), at), heads(at.v_proj(states), at))
+                 for at in (la.encoder_attn for la in decoder.layers)]
+        logp = np.zeros(len(seqs))
+        node = np.zeros(len(seqs), dtype=int)   # prefix of each sequence
+        # The prefixes of a given length: last token and shorter prefix.
+        tokens, parent = [self.start], [0]
+        past = [None] * len(decoder.layers)     # keys and values
+        for depth in range(max(map(len, seqs))):
+            h = decoder.embed_tokens(torch.tensor(tokens))
+            pos = decoder.embed_positions
+            if decoder.config.use_learned_position_embeddings:
+                h = h + pos.weight[depth + pos.offset]
+            else:
+                h = h + pos.weights[depth + pos.padding_idx + 1]
+            if decoder.layernorm_embedding is not None:
+                h = decoder.layernorm_embedding(h)
+            for i, layer in enumerate(decoder.layers):
+                att = layer.self_attn
+                q, k, v = (heads(f(h[:, None]), att)
+                           for f in (att.q_proj, att.k_proj, att.v_proj))
+                if past[i] is not None:
+                    k, v = (torch.cat([old[parent], new], dim=2)
+                            for old, new in zip(past[i], (k, v)))
+                past[i] = k, v
+                x = attention(q, k, v).transpose(1, 2).flatten(2)
+                h = layer.self_attn_layer_norm(h + att.out_proj(x)[:, 0])
+                att = layer.encoder_attn
+                x = attention(heads(att.q_proj(h)[None], att), *cross[i])
+                x = x.transpose(1, 2).flatten(2)
+                h = layer.encoder_attn_layer_norm(h + att.out_proj(x)[0])
+                x = layer.fc2(layer.activation_fn(layer.fc1(h)))
+                h = layer.final_layer_norm(h + x)
+            out = self.model.decoder.output_projection(h)
+            out = out.float().log_softmax(-1)
+            longer = {}
+            for i, seq in enumerate(seqs):
+                if len(seq) > depth:
+                    logp[i] += out[node[i], seq[depth]].item()
+                if len(seq) > depth + 1:
+                    node[i] = longer.setdefault((node[i], seq[depth]),
+                                                len(longer))
+            parent = [n for n, _ in longer]
+            tokens = [t for _, t in longer]
+        return logp
 
 
 # ---------------------------------------------------------------------------
