@@ -6,7 +6,8 @@ Each page of the exam has, in its top-right corner, a framed box
     +--------------------------+
     | Nom : ________________   |
     | Prénom : _____________   |
-    | Section : ____________   |
+    | Matricule : __________   |   (optional)
+    | Section : ____________   |   (optional)
     +--------------------------+
 
 The script renders every page of a scanned PDF, locates that box (its
@@ -16,7 +17,7 @@ white (as well as what overflows past the right side of the box, except
 red ink, so as to keep the grader's marks) and writes a new PDF made of
 the cleaned page images.  Because the pages are rasterized, nothing of the
 erased text survives in the output (unlike drawing a white rectangle over
-the original PDF content).
+the original PDF content).  The "Matricule" and "Section" fields are kept.
 
 Usage:
     python3 anonymize.py scan1.pdf [scan2.pdf ...] [-o OUTDIR] [--debug]
@@ -30,38 +31,72 @@ import argparse
 import math
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 import cv2
 import numpy as np
 import pymupdf
 
 # ---------------------------------------------------------------------------
-# Geometry of the identification box, measured on exam260610.pdf (in points).
-# Only ratios are used, so the absolute scale of the scan does not matter.
+# Geometry of the identification boxes made by tests.cls (in points).  Only
+# ratios are used, so the absolute scale of the scan does not matter.
 BOX_W = 532.9 - 374.2          # frame width
-BOX_H = 106.9 - 43.15          # frame height
-BOX_ASPECT = BOX_W / BOX_H     # ~2.49
 
-# Areas to erase, as fractions of the box: (u0, v0, u1, v1) with u along
-# the width (left -> right) and v along the height (top -> bottom); (0, 0)
-# and (1, 1) are the centres of the top-left and bottom-right frame corners.
-# "Nom :" ends at u~0.23 (glyphs at v~0.12-0.32), "Prénom :" at u~0.335
-# (glyphs from v~0.47), "Section :" glyphs and the section written by the
-# student start at v~0.78.
-IN_U = 1.5 / BOX_W             # stay just inside the frame lines...
-IN_V = 1.5 / BOX_H
-OUT_U = 1.5 / BOX_W            # ... or just outside them
-ERASE_ZONES = [
-    (0.240, IN_V, 1 - IN_U, 0.366),      # Nom
-    (0.240, 0.366, 0.345, 0.460),        # descenders of Nom above "Prénom :"
-    (0.345, 0.366, 1 - IN_U, 0.750),     # Prénom (with its descenders)
+IN = 1.5                       # stay just inside the frame lines...
+OUT = 1.5                      # ... or just outside them
+
+
+class Layout(NamedTuple):
+    """A box.  The distances are measured from the top frame line; those of
+    the labels are to the top of their characters (ascenders included)."""
+    name: str
+    height: float              # between the centres of the frame lines
+    prenom: float              # label "Prénom :"
+    third: float | None        # label of the 3rd line, if any
+
+    # Areas are fractions of the box: (u0, v0, u1, v1) with u along the
+    # width (left -> right) and v along the height (top -> bottom); (0, 0)
+    # and (1, 1) are the centres of the top-left and bottom-right frame
+    # corners.  "Nom :" ends at u~0.23 and "Prénom :" at u~0.335.
+
+    def _limits(self):
+        """Bottoms of the areas of Nom, of its descenders, and of Prénom."""
+        end = self.height - IN if self.third is None else self.third
+        return ((self.prenom - 4.6) / self.height,
+                (self.prenom + 1.3) / self.height, end / self.height)
+
+    def erase_zones(self):
+        nom, desc, prenom = self._limits()
+        right = 1 - IN / BOX_W
+        return [
+            (0.240, IN / self.height, right, nom),   # Nom
+            (0.240, nom, 0.345, desc),   # descenders of Nom above "Prénom :"
+            (0.345, nom, right, prenom),      # Prénom (with its descenders)
+        ]
+
+    def outside_zones(self):
+        """Names written past the right side of the frame.  Only the non-red
+        ink is erased there, so as to keep the grader's marks often put next
+        to the box."""
+        nom, _, prenom = self._limits()
+        left = 1 + OUT / BOX_W
+        return [(left, -0.050, 1.400, nom), (left, nom, 1.400, prenom)]
+
+
+# The third line may be Matricule or Section: it is kept in both cases.
+LAYOUTS = [
+    Layout("2 lines, other pages", 49.8, 31.7, None),
+    Layout("2 lines, first page", 52.8, 32.9, None),
+    Layout("3 lines", 63.75, 27.0, 46.9),
+    Layout("4 lines, other pages", 75.35, 22.8, 40.6),
+    Layout("4 lines, first page", 83.7, 27.0, 46.9),
 ]
-# Names written past the right side of the frame.  Only the non-red ink is
-# erased there, so as to keep the grader's marks often put next to the box.
-OUTSIDE_ZONES = [
-    (1 + OUT_U, -0.050, 1.400, 0.366),   # Nom
-    (1 + OUT_U, 0.366, 1.400, 0.750),    # Prénom
-]
+BOX_H = 63.75                  # typical height, for the size of the filters
+BOX_H_MIN = min(la.height for la in LAYOUTS)
+BOX_H_MAX = max(la.height for la in LAYOUTS)
+# Tolerance on the height of a layout, relative to the width of the box.  It
+# must exclude the title line, 6.5pt below the box on some first pages.
+H_TOL = 0.04
 # ---------------------------------------------------------------------------
 
 
@@ -91,7 +126,7 @@ def estimate_skew(bw, min_len: float):
 
 def find_box(gray, dpi: int):
     """Return the 4 corners (TL, TR, BR, BL, in reading orientation) of the
-    identification box in the grayscale page image, or None."""
+    identification box in the grayscale page image and its Layout, or None."""
     px_per_pt = dpi / 72.0
     exp_w, exp_h = BOX_W * px_per_pt, BOX_H * px_per_pt
 
@@ -123,44 +158,49 @@ def find_box(gray, dpi: int):
     n, _, stats, _ = cv2.connectedComponentsWithStats(vl)
     sides = []
     for x, y, w, h, _ in stats[1:]:
-        if w <= 0.1 * exp_h and h <= 1.3 * exp_h:
+        if w <= 0.1 * exp_h and h <= 1.1 * BOX_H_MAX * px_per_pt:
             sides.append((x + w / 2, y, y + h))
 
-    best, best_score = None, math.inf
+    best, best_layout, best_score = None, LAYOUTS[0], math.inf
     for xa, ya0, ya1 in sides:
         for xb, yb0, yb1 in sides:
             if not 0.8 * exp_w < xb - xa < 1.2 * exp_w:
                 continue
-            if min(ya1, yb1) - max(ya0, yb0) < 0.3 * exp_h:
+            if min(ya1, yb1) - max(ya0, yb0) < 0.3 * BOX_H_MIN * px_per_pt:
                 continue
-            # The top and bottom of the frame: the rows, near the ends of
-            # the sides, best covered by horizontal lines between them.
+            # The top and bottom of the frame: two rows, at a distance given
+            # by one of the layouts, well covered by horizontal lines
+            # between the sides and close to the ends of the latter.
+            w = xb - xa
             cols = hl[:, int(round(xa)):int(round(xb)) + 1]
+            cov = (cols > 0).mean(axis=1)
+            # Because of the dilation, cov is constant around a line: the
+            # smoothed coverage is the largest at its centre.
+            peak = np.convolve(cov, np.ones(5) / 5, mode="same")
             y0, y1 = min(ya0, yb0), max(ya1, yb1)
             r = int(0.25 * exp_h)
-
-            def best_row(yc):
-                lo, hi = max(yc - r, 0), min(yc + r, hgt - 1)
-                if lo >= hi:
-                    return None, 0.0
-                cov = (cols[lo:hi + 1] > 0).mean(axis=1)
-                i = int(np.argmax(cov))
-                return lo + i, float(cov[i])
-
-            top, ct = best_row(y0)
-            bottom, cb = best_row(y1)
-            if top is None or bottom is None or min(ct, cb) < 0.5:
+            rows = np.flatnonzero(cov >= 0.5)
+            tops = rows[np.abs(rows - y0) <= r]
+            bottoms = rows[np.abs(rows - y1) <= r]
+            if len(tops) == 0 or len(bottoms) == 0:
                 continue
-            w, h = xb - xa, bottom - top
-            if not 0.8 * exp_h < h < 1.2 * exp_h:
-                continue
-            if abs(w / h - BOX_ASPECT) > 0.25 * BOX_ASPECT:
-                continue
-            score = abs(w / exp_w - 1) + abs(h / exp_h - 1) + (2 - ct - cb)
-            if score < best_score:
-                best_score = score
-                best = np.array([[xa, top], [xb, top], [xb, bottom],
-                                 [xa, bottom]], dtype=np.float64)
+            top, bottom = np.meshgrid(tops, bottoms, indexing="ij")
+            h = bottom - top
+            # The sides may be broken (hence too short) but should not go
+            # past the top and the bottom.
+            over = np.maximum(top - y0, 0) + np.maximum(y1 - bottom, 0)
+            under = np.maximum(y0 - top, 0) + np.maximum(bottom - y1, 0)
+            base = (abs(w / exp_w - 1) + (2 - peak[top] - peak[bottom])
+                    + (over + 0.5 * under) / exp_h)
+            for layout in LAYOUTS:
+                err = np.abs(h / (layout.height * w / BOX_W) - 1)
+                score = np.where(err <= H_TOL, base + err, math.inf)
+                k = np.unravel_index(np.argmin(score), score.shape)
+                if score[k] < best_score:
+                    best_score, best_layout = score[k], layout
+                    best = np.array([[xa, top[k]], [xb, top[k]],
+                                     [xb, bottom[k]], [xa, bottom[k]]],
+                                    dtype=np.float64)
 
     if best is None:
         return None
@@ -172,7 +212,7 @@ def find_box(gray, dpi: int):
     # bottom half, the sheet was scanned upside down: swap the corners.
     if (tl[1] + br[1]) / 2 > hgt / 2:
         tl, tr, br, bl = br, bl, tl, tr
-    return np.array([tl, tr, br, bl], dtype=np.float32)
+    return np.array([tl, tr, br, bl], dtype=np.float32), best_layout
 
 
 def box_to_image(corners, u, v):
@@ -197,11 +237,11 @@ def red_ink(img):
     return cv2.dilate(red, np.ones((3, 3), np.uint8)) > 0  # keep the edges
 
 
-def erase_fields(img, corners):
-    for zone in ERASE_ZONES:
+def erase_fields(img, corners, layout: Layout):
+    for zone in layout.erase_zones():
         cv2.fillPoly(img, [zone_polygon(corners, zone)], (255, 255, 255))
     mask = np.zeros(img.shape[:2], np.uint8)
-    for zone in OUTSIDE_ZONES:
+    for zone in layout.outside_zones():
         cv2.fillPoly(mask, [zone_polygon(corners, zone)], 1)
     img[(mask > 0) & ~red_ink(img)] = 255
 
@@ -228,13 +268,14 @@ def anonymize(src, dst, dpi=200, quality=80, debug_dir=None):
             gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
         else:
             gray = cv2.cvtColor(render(page, DETECT_DPI), cv2.COLOR_RGB2GRAY)
-        corners = find_box(gray, DETECT_DPI)
-        if corners is not None:
-            corners *= dpi / DETECT_DPI          # to output image pixels
-        if corners is None:
+        found = find_box(gray, DETECT_DPI)
+        corners = None
+        if found is None:
             failures.append(i + 1)
         else:
-            erase_fields(img, corners)
+            corners, layout = found
+            corners *= dpi / DETECT_DPI          # to output image pixels
+            erase_fields(img, corners, layout)
 
         if debug_dir is not None:
             dbg = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
