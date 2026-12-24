@@ -16,7 +16,7 @@ Mons but may also be of interest to a larger audience.
   students by naming your questions and using a CSV file to assign
   them to students, see [tests-exemple2.tex][].  To have a separate
   PDF file for each student and to send them by email, you can use the
-  script [tests.py](tests.py).
+  script [tests.py](tools/tests.py).
 - `memoire-umons.cls` is a simple class to write a master's thesis.
   It's use is exemplified by the files in
   [memoire-template](memoire-template/).
