@@ -71,9 +71,11 @@ def estimate_skew(bw, min_len: float):
     (frame of the identification box, rule under the title, ...)."""
     segs = cv2.HoughLinesP(bw, 1, np.pi / 720, threshold=int(min_len / 2),
                            minLineLength=int(min_len), maxLineGap=5)
-    if segs is None:
+    # No segment: None, or an empty array since OpenCV 5.1.
+    if segs is None or len(segs) == 0:
         return 0.0
-    x0, y0, x1, y1 = segs[:, 0, :].T.astype(float)
+    # The shape is (n, 1, 4) with OpenCV 4 but (n, 4) with OpenCV 5.
+    x0, y0, x1, y1 = np.reshape(segs, (-1, 4)).T.astype(float)
     ang = np.degrees(np.arctan2(y1 - y0, x1 - x0))
     ang = (ang + 90) % 180 - 90                 # direction-independent
     length = np.hypot(x1 - x0, y1 - y0)
