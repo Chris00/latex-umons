@@ -538,7 +538,7 @@
 \newcommand{\bigintervalco}[1]{\bigl[#1\bigr[}
 \newcommand{\bigintervaloc}[1]{\bigl]#1\bigr]}
 \newcommand{\bigintervaloo}[1]{\bigl]#1\bigr[}
-\newcommand{\Bigintervalcc}[1]{\Bigl[#1\bigr]}
+\newcommand{\Bigintervalcc}[1]{\Bigl[#1\Bigr]}
 \newcommand{\Bigintervalco}[1]{\Bigl[#1\Bigr[}
 \newcommand{\Bigintervaloc}[1]{\Bigl]#1\Bigr]}
 \newcommand{\Bigintervaloo}[1]{\Bigl]#1\Bigr[}
