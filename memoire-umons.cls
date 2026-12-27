@@ -9,7 +9,7 @@
 %%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-% TODO: Option "print" to disable the colors for the
+% Option "print": do not mark the links at all.
 \newif\ifumons@print \umons@printfalse
 \DeclareOption{print}{\umons@printtrue}
 
@@ -49,6 +49,10 @@
   \definecolor{umonsred}{RGB}{168, 0, 57}
   \definecolor{umonsgray}{RGB}{150, 150, 150}
   \definecolor{umonsturquoise}{RGB}{0, 171, 204}
+  % Frames around the links:
+  \definecolor{umonslightred}{rgb}{1,0.87,0.87}
+  \definecolor{umonslightgreen}{rgb}{0.8,1,0.8}
+  \definecolor{umonslightblue}{rgb}{0.8,0.8,1}
 }
 
 \ifumons@draft
@@ -81,18 +85,18 @@
       pdfsubject={Master's Thesis},%
       %pdfkeywords={},
       plainpages=false, % => page.i <> page.1
-      colorlinks=true,
       pdfstartview=FitH,
       % pdfmenubar=false
     }%
     \ifumons@print
-    \hypersetup{%
-      urlcolor=black,
-      citecolor=black,
-      linkcolor=black,
-    }%
+    \hypersetup{hidelinks}%
     \else
+    % Pale frames: they show the links on screen and are not printed.
+    % The *color keys are for users who load hyperref with `colorlinks'.
     \hypersetup{%
+      urlbordercolor=umonslightblue,
+      citebordercolor=umonslightgreen,
+      linkbordercolor=umonslightred,
       urlcolor=umonsdarkgreen,
       citecolor=umonsdarkblue,
       linkcolor=umonsred,
